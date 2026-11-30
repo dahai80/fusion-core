@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from typing import Any
 import httpx
 
 from fusion_core.http_client import RETRY_EXCEPTIONS, RETRY_STATUS, with_retry
+from fusion_core.parse import ParseError, parse_llm_json_lenient
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +34,20 @@ _CHAT_KWARGS_ALLOWLIST = frozenset(
         "top_logprobs",
     }
 )
+
+
+_CHAT_JSON_RETRIES_ENV = "FUSION_CORE_CHAT_JSON_RETRIES"
+
+
+def _chat_json_retries() -> int:
+    raw = os.environ.get(_CHAT_JSON_RETRIES_ENV)
+    if raw is None:
+        return 2
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        logger.warning("invalid %s=%r, using default 2", _CHAT_JSON_RETRIES_ENV, raw)
+        return 2
 
 
 class StreamError(RuntimeError):
@@ -238,6 +254,48 @@ class FusionMLXClient:
             finish_reason=choice.get("finish_reason", "stop"),
             usage=data.get("usage", {}),
         )
+
+    async def chat_json(
+        self,
+        messages: list[dict],
+        model: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 4096,
+        total_deadline: float | None = None,
+        attempts: int | None = None,
+        **kwargs,
+    ) -> dict | list:
+        # Response-level retry: with_retry covers HTTP/network failures only,
+        # but temp=0 models occasionally return empty content or unparseable
+        # JSON (observed in a v19 extraction incident: degenerate generation
+        # ran to the length cap). Retry until the reply parses; the success
+        # path is a single call. attempts = number of retries after the
+        # first try (default from FUSION_CORE_CHAT_JSON_RETRIES, 2; 0
+        # disables). Exhaustion raises ParseError — fail visibly, no silent
+        # fallback (parse module contract).
+        tries = attempts if attempts is not None else _chat_json_retries()
+        total = tries + 1
+        last_content = ""
+        for i in range(total):
+            resp = await self.chat(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                total_deadline=total_deadline,
+                **kwargs,
+            )
+            content = resp.content or ""
+            if not content.strip():
+                last_content = content
+                logger.warning("chat_json attempt %d/%d: empty content, retrying", i + 1, total)
+                continue
+            try:
+                return parse_llm_json_lenient(content)
+            except ParseError as exc:
+                last_content = content
+                logger.warning("chat_json attempt %d/%d: parse failed: %s", i + 1, total, exc)
+        raise ParseError(last_content, f"chat_json exhausted {total} attempts (empty or unparseable content)")
 
     async def chat_text(
         self,
