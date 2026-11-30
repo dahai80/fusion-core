@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.15.0
+version: 0.16.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.16.0] - 2026-11-30
+
+### Added
+- mlx_client: `FusionMLXClient.chat_json(messages)` — response-level retry helper for JSON-extraction calls (PR #61). Retries only unusable replies (empty content, or content failing `parse_llm_json_lenient`); success path is a single call with zero overhead. Budget = `attempts=` param or `FUSION_CORE_CHAT_JSON_RETRIES` env (default 2 retries, `0` disables, invalid value warns + falls back). Exhaustion raises `ParseError` — fail visibly, no silent fallback. HTTP-level retry stays exclusively with `with_retry`.
 
 ## [0.15.0] - 2026-11-19
 
