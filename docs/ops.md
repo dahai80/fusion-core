@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "ops 模块", en: "ops module"}
 audience: engineer
 status: draft
-version: 0.15.0
+version: 0.16.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:

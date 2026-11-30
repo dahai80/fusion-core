@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "mlx_client 模块", en: "mlx_client module"}
 audience: engineer
 status: draft
-version: 0.15.0
+version: 0.16.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -135,6 +135,27 @@ async def chat_text(self, messages, model=None, temperature=0.7, max_tokens=4096
 ```
 
 Shortcut: `chat(...).content`. `total_deadline` forwarded to `chat` (R5).
+
+### chat_json
+
+```python
+async def chat_json(
+    self, messages, model=None, temperature=0.0, max_tokens=4096, total_deadline=None,
+    attempts: int | None = None, **kwargs
+) -> dict | list
+```
+
+Response-level retry for JSON-extraction calls. `with_retry` covers HTTP/network failures only — at `temperature=0` models occasionally return empty content or unparseable JSON; `chat_json` retries until the reply is usable, then returns the parsed object.
+
+- Usable reply = non-empty content that survives `parse_llm_json_lenient` (code-fence strip + first-JSON-object extraction).
+- Success path is a single call — zero overhead when the model behaves.
+- Budget: `attempts=` retries after the first try; default from `FUSION_CORE_CHAT_JSON_RETRIES` (default 2, `0` disables, invalid value warns + falls back to 2). Explicit `attempts=` wins over the env.
+- Exhaustion raises `ParseError` — fail visibly, no silent fallback (parse module contract).
+- HTTP-level retry stays exclusively with `with_retry`; this layer never retries a request whose HTTP call failed — that is `with_retry`'s job (single source of truth).
+
+```python
+data = await client.chat_json(messages=[{"role": "user", "content": prompt}])
+```
 
 ### stream_chat
 
