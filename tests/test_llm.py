@@ -13,6 +13,7 @@ from fusion_core.mlx_client import (
     StreamError,
     create_async_client,
 )
+from fusion_core.parse import ParseError
 
 
 def _make_client(handler, base_url="http://test-mlx/v1", api_key="k", max_retries=0):
@@ -639,3 +640,120 @@ class TestCodeMode:
         assert "".join(chunks) == "Hi"
         assert sent["payload"]["code_mode"] is True
         await client.close()
+
+
+def _json_body(content: str) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "choices": [{"message": {"content": content, "tool_calls": []}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+        },
+    )
+
+
+class TestChatJson:
+    async def test_valid_first_single_call(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return _json_body('{"answer": 42}')
+
+        client = _make_client(handler)
+        out = await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}])
+        assert out == {"answer": 42}
+        assert calls["n"] == 1
+        await client.close()
+
+    async def test_empty_then_valid_retries(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _json_body("")
+            return _json_body('{"ok": true}')
+
+        client = _make_client(handler)
+        out = await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}])
+        assert out == {"ok": True}
+        assert calls["n"] == 2
+        await client.close()
+
+    async def test_unparseable_then_valid_retries(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _json_body("not json at all")
+            return _json_body('```json\n{"a": [1]}\n```')
+
+        client = _make_client(handler)
+        out = await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}])
+        assert out == {"a": [1]}
+        assert calls["n"] == 2
+        await client.close()
+
+    async def test_exhaustion_raises_parse_error(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return _json_body("junk")
+
+        client = _make_client(handler)
+        with pytest.raises(ParseError):
+            await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}], attempts=1)
+        assert calls["n"] == 2
+        await client.close()
+
+    async def test_zero_retries_single_call(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return _json_body("")
+
+        client = _make_client(handler)
+        with pytest.raises(ParseError):
+            await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}], attempts=0)
+        assert calls["n"] == 1
+        await client.close()
+
+    async def test_env_zero_disables_retry(self, monkeypatch):
+        monkeypatch.setenv("FUSION_CORE_CHAT_JSON_RETRIES", "0")
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return _json_body("")
+
+        client = _make_client(handler)
+        with pytest.raises(ParseError):
+            await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}])
+        assert calls["n"] == 1
+        await client.close()
+
+    async def test_env_explicit_overrides(self, monkeypatch):
+        monkeypatch.setenv("FUSION_CORE_CHAT_JSON_RETRIES", "2")
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                return _json_body("")
+            return _json_body('{"n": 3}')
+
+        client = _make_client(handler)
+        out = await client.chat_json(model="test-model", messages=[{"role": "user", "content": "hi"}])
+        assert out == {"n": 3}
+        assert calls["n"] == 3
+        await client.close()
+
+    def test_env_invalid_falls_back_to_default(self, monkeypatch):
+        monkeypatch.setenv("FUSION_CORE_CHAT_JSON_RETRIES", "junk")
+        from fusion_core.mlx_client import _chat_json_retries
+
+        assert _chat_json_retries() == 2
