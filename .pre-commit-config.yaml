@@ -1,0 +1,9 @@
+# Code quality gate: runs on every local commit. CI enforces the same
+# checks (ruff check + ruff format --check) on all PRs.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.4
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
