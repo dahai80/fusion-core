@@ -7,7 +7,7 @@ doc_type: readme
 title: {zh: "模块文档索引", en: "Module docs index"}
 audience: engineer
 status: draft
-version: 0.16.1
+version: 0.17.0
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -36,6 +36,7 @@ Per-module API reference for fusion-core. Each doc covers signatures, params, re
 | `tenant` | [tenant.md](tenant.md) | L1 multi-tenant fabric — TenantContext over contextvars, fail-closed ASGI middleware, JWT-less claims decode |
 | `ops` | [ops.md](ops.md) | Async batched ops-event emitter to PG `fusion_ops.ops_events` — drop-don't-block backpressure, reconnect with jitter |
 | `desensitize` | [desensitize.md](desensitize.md) | PII/secret masking toolkit v1 — email/phone/idcard/secret/cc(Luhn)/IP masks, identity hash tokens, hard-deny list |
+| `contracts` | [contracts.md](contracts.md) | Factory contracts v1 — TraceRecord/MemoryLease/DashboardEvent JSON Schema + Rust/Pydantic mirrors + MemoryLeaseClient SDK |
 
 ## Conventions
 

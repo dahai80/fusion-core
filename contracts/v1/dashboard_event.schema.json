@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dahai80/fusion-core/contracts/v1/dashboard_event.schema.json",
+  "title": "DashboardEventV1",
+  "description": "Typed SSE event envelope consumed by fusion-web-shell dashboards (issue #66). Issued by fusion-supervisor GET /admin/api/stream/dashboard.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_type", "ts", "source", "payload"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "event_type": {
+      "type": "string",
+      "enum": ["lease.state", "eval.verdict", "quote.calibration"]
+    },
+    "ts": { "type": "string", "format": "date-time" },
+    "source": { "type": "string", "minLength": 1 },
+    "payload": { "type": "object" }
+  }
+}

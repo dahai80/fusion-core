@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.16.1
+version: 0.17.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,14 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.17.0] - 2026-12-14
+
+### Added
+- contracts: Factory contracts v1 layer (issue #66). JSON Schema single source of truth at `contracts/v1/` — `trace_record.schema.json` (agent execution trace + training eligibility), `memory_lease.schema.json` (supervisor memory lease protocol: acquire/renew/revoke/release with modes, roles, revoke reasons), `dashboard_event.schema.json` (typed SSE envelope for fusion-web-shell: `lease.state` / `eval.verdict` / `quote.calibration`). New opt-in `fusion_core/contracts` subpackage — plain `import fusion_core` never imports it, so the library stays I/O-free. Requires the new `[contracts]` extra (`pydantic>=2.6`).
+- contracts: Rust mirrors vendored at `rust/src/contracts/v1/trace_record.rs` + `memory_lease.rs` (serde, `deny_unknown_fields` on every struct) for fusion-supervisor / fusion-cli to consume; no Cargo build in this repo.
+- contracts: `MemoryLeaseClient` SDK (`fusion_core/contracts/v1/lease_client.py`) — injectable async transport (default raises a clear "supervisor lease RPC not shipped" error), monotonic fencing-token check (`LeaseStaleTokenError`), fail-closed renew with 2-missed-heartbeats revocation (`LeaseRevokedError`), release, and `handle_revoke` dispatching a registered sync/async callback (foreign lease_id ignored).
+- contracts: `contract_e2e` CI job (`.github/workflows/contracts.yml`) + `tests/test_contracts.py` (31 tests) — Pydantic↔JSON-Schema round-trip validation and toolchain-free Rust mirror sync (struct fields + enum variants diffed against schema).
 
 ## [0.16.1] - 2026-12-14
 
