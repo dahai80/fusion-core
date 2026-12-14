@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dahai80/fusion-core/contracts/v1/trace_record.schema.json",
+  "title": "TraceRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trace_id",
+    "space_id",
+    "created_at",
+    "task",
+    "runtime",
+    "steps",
+    "token_metrics",
+    "verification",
+    "human_feedback",
+    "training_eligibility"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "trace_id": { "type": "string", "pattern": "^tr_[A-Za-z0-9]+$" },
+    "space_id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "base_commit", "issue_ref", "task_type", "spec_hash"],
+      "properties": {
+        "repo": { "type": "string", "minLength": 1 },
+        "base_commit": { "type": "string", "minLength": 7 },
+        "issue_ref": { "type": "string", "minLength": 1 },
+        "task_type": {
+          "type": "string",
+          "enum": ["bugfix", "feature", "test_gen", "contract_sync", "refactor"]
+        },
+        "spec_hash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness_version", "model_id", "canary_group", "lease_id"],
+      "properties": {
+        "harness_version": { "type": "string" },
+        "model_id": { "type": "string" },
+        "adapter_id": { "type": ["string", "null"] },
+        "canary_group": { "type": "string", "enum": ["stable", "canary"] },
+        "lease_id": { "type": "string", "pattern": "^ls_[A-Za-z0-9]+$" }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step_index",
+          "role",
+          "tool_name",
+          "input_summary",
+          "output_status",
+          "latency_ms",
+          "tokens"
+        ],
+        "properties": {
+          "step_index": { "type": "integer", "minimum": 1 },
+          "role": { "type": "string", "enum": ["architect", "coder", "reviewer"] },
+          "tool_name": { "type": "string" },
+          "input_summary": { "type": "string" },
+          "output_status": {
+            "type": "string",
+            "enum": ["ok", "error", "timeout", "blocked_by_guard"]
+          },
+          "error_signature": { "type": ["string", "null"] },
+          "latency_ms": { "type": "integer", "minimum": 0 },
+          "tokens": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["prompt", "cached_prompt", "completion"],
+            "properties": {
+              "prompt": { "type": "integer", "minimum": 0 },
+              "cached_prompt": { "type": "integer", "minimum": 0 },
+              "completion": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "token_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_prompt_tokens",
+        "total_cached_tokens",
+        "total_completion_tokens",
+        "cache_hit_ratio",
+        "wasted_tokens_on_retries",
+        "context_utilization_ratio"
+      ],
+      "properties": {
+        "total_prompt_tokens": { "type": "integer", "minimum": 0 },
+        "total_cached_tokens": { "type": "integer", "minimum": 0 },
+        "total_completion_tokens": { "type": "integer", "minimum": 0 },
+        "cache_hit_ratio": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "wasted_tokens_on_retries": { "type": "integer", "minimum": 0 },
+        "context_utilization_ratio": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ci_passed", "first_pass_ci", "retry_count", "checks"],
+      "properties": {
+        "ci_passed": { "type": "boolean" },
+        "first_pass_ci": { "type": "boolean" },
+        "retry_count": { "type": "integer", "minimum": 0 },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "passed", "duration_ms"],
+            "properties": {
+              "name": { "type": "string" },
+              "passed": { "type": "boolean" },
+              "duration_ms": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "final_diff_ref": { "type": ["string", "null"] }
+      }
+    },
+    "human_feedback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pr_status", "human_touches"],
+      "properties": {
+        "pr_status": { "type": "string", "enum": ["merged", "closed", "pending"] },
+        "human_touches": { "type": "integer", "minimum": 0 },
+        "human_override_diff_ref": { "type": ["string", "null"] },
+        "rejection_reason": { "type": ["string", "null"] }
+      }
+    },
+    "training_eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sft_ready", "dpo_ready", "quarantined"],
+      "properties": {
+        "sft_ready": { "type": "boolean" },
+        "dpo_ready": { "type": "boolean" },
+        "quarantined": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+name: contracts
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "contracts/**"
+      - "rust/src/contracts/**"
+      - "fusion_core/contracts/**"
+      - "tests/test_contracts.py"
+      - ".github/workflows/contracts.yml"
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "rust/src/contracts/**"
+      - "fusion_core/contracts/**"
+      - "tests/test_contracts.py"
+      - ".github/workflows/contracts.yml"
+
+jobs:
+  contract_e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install with contracts extra
+        run: pip install -e ".[test,contracts,schema]"
+      - name: Run contract tests
+        run: python -m pytest tests/test_contracts.py -v

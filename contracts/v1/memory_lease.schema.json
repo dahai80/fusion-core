@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dahai80/fusion-core/contracts/v1/memory_lease.schema.json",
+  "title": "MemoryLeaseProtocolV1",
+  "$defs": {
+    "LeaseMode": {
+      "type": "string",
+      "enum": ["FACTORY_MODE", "TRAINING_MODE"]
+    },
+    "LeaseRole": {
+      "type": "string",
+      "enum": ["trainer", "inference", "sandbox"]
+    },
+    "LeaseAcquireParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["holder_id", "role", "requested_mode", "memory_budget_mb", "ttl_ms", "priority"],
+      "properties": {
+        "holder_id": { "type": "string", "minLength": 1 },
+        "role": { "$ref": "#/$defs/LeaseRole" },
+        "requested_mode": { "$ref": "#/$defs/LeaseMode" },
+        "memory_budget_mb": { "type": "integer", "minimum": 256 },
+        "ttl_ms": { "type": "integer", "minimum": 5000 },
+        "priority": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "LeaseAcquireResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "type": "string", "enum": ["GRANTED", "QUEUED_DRAINING", "DENIED"] },
+        "lease_id": { "type": ["string", "null"], "pattern": "^ls_[A-Za-z0-9]+$" },
+        "fencing_token": { "type": ["integer", "null"], "minimum": 1 },
+        "granted_budget_mb": { "type": ["integer", "null"], "minimum": 0 },
+        "expires_at_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "heartbeat_interval_ms": { "type": ["integer", "null"], "minimum": 1000 }
+      }
+    },
+    "LeaseRenewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "fencing_token", "actual_rss_mb", "actual_metal_mb"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^ls_[A-Za-z0-9]+$" },
+        "fencing_token": { "type": "integer", "minimum": 1 },
+        "actual_rss_mb": { "type": "integer", "minimum": 0 },
+        "actual_metal_mb": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "LeaseRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "reason", "drain_timeout_ms"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^ls_[A-Za-z0-9]+$" },
+        "reason": {
+          "type": "string",
+          "enum": ["MODE_SWITCH", "MEMORY_PRESSURE_CRITICAL", "BUDGET_EXCEEDED", "TTL_EXPIRED"]
+        },
+        "drain_timeout_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "LeaseReleaseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "fencing_token"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^ls_[A-Za-z0-9]+$" },
+        "fencing_token": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}
