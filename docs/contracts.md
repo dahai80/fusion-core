@@ -60,8 +60,8 @@ Key invariants enforced by the schema: `trace_id` matches `^tr_[A-Za-z0-9]+$`,
 ```python
 from fusion_core.contracts.v1 import TraceRecord
 
-record = TraceRecord.model_validate(payload)   # ValidationError on any unknown field
-record.model_dump(mode="json")                 # JSONL-ready; one record per line
+record = TraceRecord.model_validate(payload)  # ValidationError on any unknown field
+record.model_dump(mode="json")  # JSONL-ready; one record per line
 ```
 
 Storage layout: JSONL — one `TraceRecord` per line, append-only, partitioned by
@@ -92,18 +92,26 @@ no fake success, fail visibly.
 from fusion_core.contracts.v1 import MemoryLeaseClient, LeaseAcquireParams
 from fusion_core.contracts.v1.lease_client import LeaseClientError, LeaseRevokedError, LeaseStaleTokenError
 
+
 async def uds_transport(method: str, params: dict) -> dict: ...
 
+
 client = MemoryLeaseClient(transport=uds_transport)
-result = await client.acquire(LeaseAcquireParams(
-    holder_id="trainer-1", role="trainer", requested_mode="TRAINING_MODE",
-    memory_budget_mb=8192, ttl_ms=60000, priority=50,
-))                                              # -> LeaseAcquireResult (GRANTED | QUEUED_DRAINING | DENIED)
+result = await client.acquire(
+    LeaseAcquireParams(
+        holder_id="trainer-1",
+        role="trainer",
+        requested_mode="TRAINING_MODE",
+        memory_budget_mb=8192,
+        ttl_ms=60000,
+        priority=50,
+    )
+)  # -> LeaseAcquireResult (GRANTED | QUEUED_DRAINING | DENIED)
 expires_at = await client.renew(actual_rss_mb=7000, actual_metal_mb=3000)  # -> int
 await client.release()
 
-client.on_revoke(my_revoke_handler)             # sync or async callback(LeaseRevokeParams)
-await client.handle_revoke(raw_payload)         # supervisor-pushed lease.revoke entry point
+client.on_revoke(my_revoke_handler)  # sync or async callback(LeaseRevokeParams)
+await client.handle_revoke(raw_payload)  # supervisor-pushed lease.revoke entry point
 ```
 
 - `acquire()` — validates the reply, stores `lease_id`/`fencing_token` on GRANTED; a
@@ -126,9 +134,10 @@ are a future contract version).
 ```python
 from fusion_core.contracts.v1 import DashboardEvent
 
-event = DashboardEvent(event_type="lease.state", ts="2026-12-14T10:00:00Z",
-                       source="fusion-supervisor", payload={"status": "GRANTED"})
-event.model_dump(mode="json")                   # SSE data: line
+event = DashboardEvent(
+    event_type="lease.state", ts="2026-12-14T10:00:00Z", source="fusion-supervisor", payload={"status": "GRANTED"}
+)
+event.model_dump(mode="json")  # SSE data: line
 ```
 
 ## Mirror-sync guarantee
