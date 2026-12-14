@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "mlx_client 模块", en: "mlx_client module"}
 audience: engineer
 status: draft
-version: 0.16.0
+version: 0.16.1
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -126,7 +126,7 @@ resp = await client.chat(
 
 `total_deadline` (R5) is an **explicit named param** — the end-to-end budget passed to `with_retry` in seconds. Accepted as a kwarg too (legacy compat) but the explicit form is preferred; neither path logs a spurious "dropping" warning.
 
-Raises: `ValueError` (no model, `stream=True`, missing `choices`), `httpx.HTTPStatusError` (non-retriable 4xx), `RetryExhaustedError`/`RetryTimeoutError` (via `with_retry`).
+Raises: `ValueError` (no model, `stream=True`, missing `choices`), `httpx.HTTPStatusError` (non-retriable 4xx), `RetryExhaustedError`/`RetryTimeoutError` (via `with_retry`), `RuntimeError` (2xx with a non-JSON body — carries the status code and first 200 body chars; issue #64: gateway allowlist / auth plain-text errors used to surface as a bare `JSONDecodeError`).
 
 ### chat_text
 

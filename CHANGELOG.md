@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.16.0
+version: 0.16.1
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.16.1] - 2026-12-14
+
+### Fixed
+- mlx_client: non-JSON 2xx error bodies no longer surface as a bare `JSONDecodeError` (#64). `chat` / `embed` / `list_models` / `get_server_stats` now raise `RuntimeError` carrying the status code and the first 200 chars of the response body (e.g. a gateway `cloud_models` allowlist / auth plain-text error), chained from the original decode failure. `http_client.gateway_circuit_breaker_ok` logs the body preview when the `/readyz` body is unparseable.
 
 ## [0.16.0] - 2026-11-30
 

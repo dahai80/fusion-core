@@ -39,6 +39,18 @@ _CHAT_KWARGS_ALLOWLIST = frozenset(
 _CHAT_JSON_RETRIES_ENV = "FUSION_CORE_CHAT_JSON_RETRIES"
 
 
+def _parse_json_response(resp: httpx.Response) -> Any:
+    # Issue #64: a 2xx response with a non-JSON body (gateway allowlist /
+    # auth plain-text errors) must not surface as a bare JSONDecodeError —
+    # raise an actionable error carrying the status code and a body preview.
+    try:
+        return resp.json()
+    except ValueError as exc:
+        preview = (resp.text or "")[:200]
+        logger.error("upstream returned non-JSON body (status=%s): %r", resp.status_code, preview)
+        raise RuntimeError(f"upstream returned non-JSON body (status={resp.status_code}): {preview}") from exc
+
+
 def _chat_json_retries() -> int:
     raw = os.environ.get(_CHAT_JSON_RETRIES_ENV)
     if raw is None:
@@ -242,7 +254,7 @@ class FusionMLXClient:
             total_deadline=deadline,
         )
         resp.raise_for_status()
-        data = resp.json()
+        data = _parse_json_response(resp)
         choices = data.get("choices")
         if not choices:
             raise ValueError("chat response missing choices")
@@ -429,7 +441,7 @@ class FusionMLXClient:
         }
         resp = await self.client.post("/embeddings", json=payload)
         resp.raise_for_status()
-        data = resp.json()
+        data = _parse_json_response(resp)
         items = data.get("data")
         if not items:
             raise ValueError("embeddings response missing data")
@@ -445,7 +457,7 @@ class FusionMLXClient:
     async def list_models(self) -> list[dict[str, Any]]:
         resp = await self.client.get("/models")
         resp.raise_for_status()
-        data = resp.json()
+        data = _parse_json_response(resp)
         return data.get("data", [])
 
     async def health(self) -> bool:
@@ -481,7 +493,7 @@ class FusionMLXClient:
         try:
             resp = await stats_client.get("/stats")
             resp.raise_for_status()
-            return ServerStats.from_dict(resp.json())
+            return ServerStats.from_dict(_parse_json_response(resp))
         except httpx.HTTPStatusError as exc:
             logger.warning("get_server_stats /stats returned %s on %s", exc.response.status_code, root_url)
             raise

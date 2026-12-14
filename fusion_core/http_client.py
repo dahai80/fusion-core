@@ -191,7 +191,14 @@ async def gateway_circuit_breaker_ok(
         logger.warning("gateway_circuit_breaker_ok: gateway unreachable (%s); handing retry off is unsafe", exc)
         return False
     except (ValueError, KeyError) as exc:
-        logger.warning("gateway_circuit_breaker_ok: /readyz body unparseable (%s); treating as unsafe", exc)
+        # Issue #64: include a body preview — non-JSON 2xx from the gateway
+        # (allowlist/auth plain-text errors) must be diagnosable from logs.
+        # resp is always bound here: ValueError/KeyError can only originate
+        # from resp.json() / the body dict access below.
+        preview = (resp.text or "")[:200]
+        logger.warning(
+            "gateway_circuit_breaker_ok: /readyz body unparseable (%s, body=%r); treating as unsafe", exc, preview
+        )
         return False
 
 
