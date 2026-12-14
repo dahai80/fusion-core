@@ -757,3 +757,76 @@ class TestChatJson:
         from fusion_core.mlx_client import _chat_json_retries
 
         assert _chat_json_retries() == 2
+
+
+def _text_body(text: str, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, text=text, headers={"content-type": "text/plain"})
+
+
+class TestNonJson2xx:
+    # issue #64: non-JSON 2xx bodies (gateway allowlist / auth plain-text errors)
+    # must raise an actionable RuntimeError with status + body preview, never a
+    # bare JSONDecodeError.
+
+    async def test_chat_non_json_body_actionable_error(self):
+        body = "model glm-x is not in the local model set and does not pass the cloud_models allowlist"
+
+        def handler(request):
+            return _text_body(body)
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError, match="status=200") as exc_info:
+            await client.chat(model="glm-x", messages=[{"role": "user", "content": "hi"}])
+        assert "not in the local model set" in str(exc_info.value)
+        assert not isinstance(exc_info.value, json.JSONDecodeError)
+        await client.close()
+
+    async def test_embed_non_json_body_actionable_error(self):
+        def handler(request):
+            return _text_body("auth failed: bad token")
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError, match="auth failed: bad token"):
+            await client.embed(text="hello", model="m1")
+        await client.close()
+
+    async def test_list_models_non_json_body_actionable_error(self):
+        def handler(request):
+            return _text_body("forbidden")
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError, match=r"status=200.*forbidden"):
+            await client.list_models()
+        await client.close()
+
+    async def test_stats_non_json_body_actionable_error(self):
+        def handler(request):
+            return _text_body("stats unavailable")
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError, match="stats unavailable"):
+            await client.get_server_stats()
+        await client.close()
+
+    async def test_error_chained_from_json_decode_error(self):
+        def handler(request):
+            return _text_body("nope")
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError) as exc_info:
+            await client.chat(model="m", messages=[{"role": "user", "content": "hi"}])
+        assert exc_info.value.__cause__ is not None
+        await client.close()
+
+    async def test_body_preview_truncated_to_200_chars(self):
+        body = "x" * 500
+
+        def handler(request):
+            return _text_body(body)
+
+        client = _make_client(handler)
+        with pytest.raises(RuntimeError) as exc_info:
+            await client.chat(model="m", messages=[{"role": "user", "content": "hi"}])
+        message = str(exc_info.value)
+        assert message.count("x") <= 200
+        await client.close()
