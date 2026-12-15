@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.17.0
+version: 0.18.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.18.0] - 2026-12-15
+
+### Added
+- contracts: `MemoryLeaseClient` default transport now speaks the real fusion-supervisor lease face (issue #68; supervisor side shipped in dahai80/fusion-supervisor#199/#203). `SupervisorUdsTransport` — newline-framed JSON-RPC 2.0 over UDS, socket path lazily resolved from `FUSION_SV_SOCKET` env → `/tmp/fusion-sv.sock`, `FUSION_SV_TOKEN` injected as `params.token` (explicit caller token always wins). Unreachable socket raises `LeaseClientError` naming the path. Error mapping: "stale fencing token" → `LeaseStaleTokenError`, "unknown lease" → `LeaseRevokedError`, other JSON-RPC errors → `LeaseClientError`; supervisor `REJECTED` renew results map `STALE_TOKEN` → `LeaseStaleTokenError` and all other reasons → `LeaseRevokedError` + fail-closed revoked mark. Injectable transport kept for tests; integration test runs against a live supervisor socket (skipped when socket absent or `[lease] enabled = false`). New exports: `SupervisorUdsTransport`, `LeaseDeniedError`, `LeaseRevokedError`, `LeaseStaleTokenError`, `DEFAULT_SV_SOCKET`.
 
 ## [0.17.0] - 2026-12-14
 
