@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.18.0
+version: 0.18.1
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.18.1] - 2026-12-16
+
+### Added
+- contracts: `BENCH_EXCLUSIVE` lease mode added to `memory_lease.schema.json` `LeaseMode` (issue #70) — the supervisor already implements it (`lease.rs`), so producers using the schema could not represent bench leases without violating the contract. Admission/exclusivity semantics documented in the schema and docs: a switch from FACTORY_MODE revokes all memory-holding factory leases (QUEUED_DRAINING, caller retries), new FACTORY_MODE acquires denied while a bench lease holds memory, TRAINING_MODE blocks the switch. Rust mirror (`BenchExclusive` variant), Pydantic `LeaseMode` Literal, and mirror-sync test expectations updated.
 
 ## [0.18.0] - 2026-12-15
 

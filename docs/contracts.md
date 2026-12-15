@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "contracts 模块", en: "contracts module"}
 audience: engineer
 status: draft
-version: 0.18.0
+version: 0.18.1
 updated: 2026-12-14
 owner: "@dahai"
 source_of_truth:
@@ -74,8 +74,16 @@ Supervisor-owned memory arbitration on Apple Silicon unified memory. RPC surface
 `lease.release`, and supervisor-pushes `lease.revoke`. Schemas live in
 `contracts/v1/memory_lease.schema.json` `$defs` (`LeaseAcquireParams`, `LeaseAcquireResult`,
 `LeaseRenewParams`, `LeaseRevokeParams`, `LeaseReleaseParams`); modes
-`FACTORY_MODE|TRAINING_MODE`, roles `trainer|inference|sandbox`, revoke reasons
+`FACTORY_MODE|TRAINING_MODE|BENCH_EXCLUSIVE` (issue #70), roles `trainer|inference|sandbox`, revoke reasons
 `MODE_SWITCH|MEMORY_PRESSURE_CRITICAL|BUDGET_EXCEEDED|TTL_EXPIRED`.
+
+Mode admission/exclusivity (mirrors the supervisor `lease.rs` state machine): FACTORY_MODE —
+inference/sandbox share the per-role factory budget; TRAINING_MODE — trainer only, no new
+factory leases while active; BENCH_EXCLUSIVE — benchmark runs hold inference/sandbox
+exclusively: a switch from FACTORY_MODE revokes every memory-holding factory lease
+(MODE_SWITCH) and returns QUEUED_DRAINING (the caller retries), new FACTORY_MODE acquires are
+denied while a bench lease holds memory, TRAINING_MODE blocks the switch, and the mode falls
+back to FACTORY_MODE once no bench lease holds memory anymore.
 
 Protocol invariants: fencing tokens are strictly monotonic (a client that sees a grant with a
 token ≤ its previous token treats the grantor as a zombie and raises); fail-closed — an

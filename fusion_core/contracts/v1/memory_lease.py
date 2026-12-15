@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
 
-LeaseMode = Literal["FACTORY_MODE", "TRAINING_MODE"]
+LeaseMode = Literal["FACTORY_MODE", "TRAINING_MODE", "BENCH_EXCLUSIVE"]
 LeaseRole = Literal["trainer", "inference", "sandbox"]
 LeaseAcquireStatus = Literal["GRANTED", "QUEUED_DRAINING", "DENIED"]
 LeaseRevokeReason = Literal[
