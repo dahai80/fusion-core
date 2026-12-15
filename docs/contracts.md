@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "contracts 模块", en: "contracts module"}
 audience: engineer
 status: draft
-version: 0.17.0
+version: 0.18.0
 updated: 2026-12-14
 owner: "@dahai"
 source_of_truth:
@@ -84,9 +84,19 @@ unload; mode is mutually exclusive (switch broadcasts revoke to old-mode leases 
 
 ### MemoryLeaseClient
 
-Transport is injectable: an async callable `(method: str, params: dict) -> dict`. The default
-(`None`) raises `LeaseClientError` naming that fusion-supervisor `lease.*` is not shipped yet —
-no fake success, fail visibly.
+Default transport (`transport=None`) is `SupervisorUdsTransport` — newline-framed JSON-RPC 2.0
+over UDS to the fusion-supervisor lease face (issue #68; supervisor side shipped in
+dahai80/fusion-supervisor#199/#203). Socket path resolved lazily at call time:
+`FUSION_SV_SOCKET` env → `/tmp/fusion-sv.sock`. When `FUSION_SV_TOKEN` is set it is injected as
+`params.token` on every request unless the caller set one explicitly (explicit beats implicit —
+same rule as the supervisor's own client). An unreachable socket raises `LeaseClientError`
+naming the path — no silent fake success. Error mapping: JSON-RPC error "stale fencing token"
+→ `LeaseStaleTokenError`, "unknown lease" → `LeaseRevokedError`, anything else →
+`LeaseClientError`. A `lease.renew` result with `status: "REJECTED"` maps `STALE_TOKEN` →
+`LeaseStaleTokenError` and every other reason (UNKNOWN_LEASE / NOT_GRANTED / LEASE_EXPIRED /
+BUDGET_EXCEEDED) → `LeaseRevokedError` + client marked revoked (fail-closed).
+
+Tests inject a transport instead: an async callable `(method: str, params: dict) -> dict`.
 
 ```python
 from fusion_core.contracts.v1 import MemoryLeaseClient, LeaseAcquireParams
@@ -118,7 +128,9 @@ await client.handle_revoke(raw_payload)  # supervisor-pushed lease.revoke entry 
   non-monotonic token raises `LeaseStaleTokenError`.
 - `renew(actual_rss_mb=, actual_metal_mb=)` — transport failure counts a missed heartbeat; at
   2 missed heartbeats the client marks itself revoked (`LeaseRevokedError`) and refuses further
-  renews until re-acquire. Success resets the counter.
+  renews until re-acquire. Success resets the counter. A supervisor `REJECTED` renew result
+  (stale token / expired / budget exceeded) maps to `LeaseStaleTokenError` or `LeaseRevokedError`
+  as described above — rejection reasons other than STALE_TOKEN fail closed.
 - `release()` — sends `lease.release` with the stored fencing token, clears state.
 - `handle_revoke(raw)` — validates `LeaseRevokeParams`; a revoke for a lease the client is not
   holding is logged and ignored; a matching one marks `revoked=True` and invokes the registered

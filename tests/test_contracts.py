@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -223,6 +225,233 @@ def _screaming(name: str) -> str:
     return _snake(name).upper()
 
 
+def _short_sock(name: str) -> str:
+    import tempfile
+
+    fd, path = tempfile.mkstemp(prefix=name, suffix=".sock", dir="/tmp")
+    os.close(fd)
+    os.unlink(path)
+    return path
+
+
+def _make_fake_sv_server(respond):
+
+    requests: list[dict] = []
+
+    async def handler(reader, writer):
+        try:
+            line = await reader.readline()
+            if not line:
+                return
+            request = json.loads(line)
+            requests.append(request)
+            reply = respond(request)
+            writer.write((json.dumps(reply) + "\n").encode())
+            await writer.drain()
+        finally:
+            writer.close()
+            with contextlib.suppress(ConnectionError, OSError):
+                await writer.wait_closed()
+
+    return handler, requests
+
+
+class TestSupervisorUdsTransport:
+    def _ok_result(self, request):
+        if request["method"] == "lease.acquire":
+            return {"jsonrpc": "2.0", "id": request["id"], "result": _acquire_result_dict()}
+        if request["method"] == "lease.renew":
+            return {
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "result": {"status": "RENEWED", "expires_at_ms": 42, "reason": None},
+            }
+        return {"jsonrpc": "2.0", "id": request["id"], "result": {"status": "RELEASED"}}
+
+    async def test_wire_round_trip_acquire_renew_release(self, tmp_path, monkeypatch):
+        import asyncio
+
+        from fusion_core.contracts.v1.lease_client import SupervisorUdsTransport
+
+        monkeypatch.delenv("FUSION_SV_TOKEN", raising=False)
+        sock = _short_sock("sv_t_")
+        handler, requests = _make_fake_sv_server(self._ok_result)
+        server = await asyncio.start_unix_server(handler, path=sock)
+        async with server:
+            client = MemoryLeaseClient(transport=SupervisorUdsTransport(socket_path=sock))
+            params = LeaseAcquireParams(
+                holder_id="t1",
+                role="trainer",
+                requested_mode="TRAINING_MODE",
+                memory_budget_mb=4096,
+                ttl_ms=60000,
+                priority=10,
+            )
+            result = await client.acquire(params)
+            assert result.status == "GRANTED"
+            assert await client.renew(actual_rss_mb=1, actual_metal_mb=1) == 42
+            await client.release()
+        assert [r["method"] for r in requests] == ["lease.acquire", "lease.renew", "lease.release"]
+        assert all(r["jsonrpc"] == "2.0" for r in requests)
+        assert "token" not in requests[0]["params"]
+
+    async def test_token_injection_from_env(self, tmp_path, monkeypatch):
+        import asyncio
+
+        from fusion_core.contracts.v1.lease_client import SupervisorUdsTransport
+
+        monkeypatch.setenv("FUSION_SV_TOKEN", "sekrit")
+        sock = _short_sock("sv_t_")
+        handler, requests = _make_fake_sv_server(self._ok_result)
+        server = await asyncio.start_unix_server(handler, path=sock)
+        async with server:
+            transport = SupervisorUdsTransport(socket_path=sock)
+            await transport("lease.release", {"lease_id": "ls_abc12345", "fencing_token": 1})
+            await transport("lease.release", {"lease_id": "ls_abc12345", "fencing_token": 1, "token": "explicit"})
+        assert requests[0]["params"]["token"] == "sekrit"
+        assert requests[1]["params"]["token"] == "explicit"
+
+    async def test_error_mapping_stale_token_and_unknown_lease(self, tmp_path):
+        import asyncio
+
+        from fusion_core.contracts.v1.lease_client import (
+            LeaseRevokedError,
+            LeaseStaleTokenError,
+            SupervisorUdsTransport,
+        )
+
+        sock = _short_sock("sv_t_")
+
+        def respond_stale(request):
+            return {
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "error": {"code": -32000, "message": "stale fencing token for lease ls_abc12345"},
+            }
+
+        handler, _ = _make_fake_sv_server(respond_stale)
+        server = await asyncio.start_unix_server(handler, path=sock)
+        async with server:
+            transport = SupervisorUdsTransport(socket_path=sock)
+            with pytest.raises(LeaseStaleTokenError):
+                await transport("lease.release", {})
+
+        sock2 = _short_sock("sv_t2_")
+
+        def respond_unknown(request):
+            return {
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "error": {"code": -32000, "message": "unknown lease ls_abc12345"},
+            }
+
+        handler2, _ = _make_fake_sv_server(respond_unknown)
+        server2 = await asyncio.start_unix_server(handler2, path=sock2)
+        async with server2:
+            transport2 = SupervisorUdsTransport(socket_path=sock2)
+            with pytest.raises(LeaseRevokedError):
+                await transport2("lease.release", {})
+
+    async def test_invalid_and_empty_replies_raise(self, tmp_path):
+        import asyncio
+
+        from fusion_core.contracts.v1.lease_client import SupervisorUdsTransport
+
+        sock = _short_sock("sv_t_")
+        handler, _ = _make_fake_sv_server(lambda req: {"jsonrpc": "1.0", "id": req["id"], "result": {}})
+        server = await asyncio.start_unix_server(handler, path=sock)
+        async with server:
+            transport = SupervisorUdsTransport(socket_path=sock)
+            with pytest.raises(LeaseClientError, match="invalid JSON-RPC reply"):
+                await transport("lease.release", {})
+
+
+class TestRenewRejectedResults:
+    async def test_renewed_result_returns_expires(self):
+        async def transport(method, params):
+            return {"status": "RENEWED", "expires_at_ms": 99, "reason": None}
+
+        client = MemoryLeaseClient(transport=transport)
+        client._lease_id = "ls_abc12345"
+        client._fencing_token = 1
+        assert await client.renew(actual_rss_mb=1, actual_metal_mb=1) == 99
+
+    async def test_rejected_stale_token_raises_not_revoked(self):
+        async def transport(method, params):
+            return {"status": "REJECTED", "expires_at_ms": None, "reason": "STALE_TOKEN"}
+
+        client = MemoryLeaseClient(transport=transport)
+        client._lease_id = "ls_abc12345"
+        client._fencing_token = 1
+        with pytest.raises(LeaseStaleTokenError):
+            await client.renew(actual_rss_mb=1, actual_metal_mb=1)
+        assert not client.revoked
+
+    async def test_rejected_budget_exceeded_marks_revoked(self):
+        async def transport(method, params):
+            return {"status": "REJECTED", "expires_at_ms": None, "reason": "BUDGET_EXCEEDED"}
+
+        client = MemoryLeaseClient(transport=transport)
+        client._lease_id = "ls_abc12345"
+        client._fencing_token = 1
+        with pytest.raises(LeaseRevokedError):
+            await client.renew(actual_rss_mb=1, actual_metal_mb=1)
+        assert client.revoked
+
+    async def test_rejected_lease_expired_marks_revoked(self):
+        async def transport(method, params):
+            return {"status": "REJECTED", "expires_at_ms": None, "reason": "LEASE_EXPIRED"}
+
+        client = MemoryLeaseClient(transport=transport)
+        client._lease_id = "ls_abc12345"
+        client._fencing_token = 1
+        with pytest.raises(LeaseRevokedError):
+            await client.renew(actual_rss_mb=1, actual_metal_mb=1)
+        assert client.revoked
+
+    async def test_unknown_reject_reason_defaults_to_revoked(self):
+        async def transport(method, params):
+            return {"status": "REJECTED", "expires_at_ms": None, "reason": "SOMETHING_NEW"}
+
+        client = MemoryLeaseClient(transport=transport)
+        client._lease_id = "ls_abc12345"
+        client._fencing_token = 1
+        with pytest.raises(LeaseRevokedError):
+            await client.renew(actual_rss_mb=1, actual_metal_mb=1)
+        assert client.revoked
+
+
+@pytest.mark.skipif(
+    not os.path.exists(os.environ.get("FUSION_SV_SOCKET", "/tmp/fusion-sv.sock")),
+    reason="no running fusion-supervisor lease socket",
+)
+class TestSupervisorIntegration:
+    async def test_acquire_renew_release_against_running_supervisor(self):
+        import uuid
+
+        client = MemoryLeaseClient()
+        params = LeaseAcquireParams(
+            holder_id=f"it-{uuid.uuid4().hex[:8]}",
+            role="sandbox",
+            requested_mode="FACTORY_MODE",
+            memory_budget_mb=256,
+            ttl_ms=30000,
+            priority=1,
+        )
+        try:
+            result = await client.acquire(params)
+        except LeaseClientError as exc:
+            if "lease runtime disabled" in str(exc):
+                pytest.skip("supervisor lease runtime disabled ([lease] enabled = false)")
+            raise
+        assert result.status in ("GRANTED", "DENIED", "QUEUED_DRAINING")
+        if result.status == "GRANTED":
+            expires = await client.renew(actual_rss_mb=0, actual_metal_mb=0)
+            assert expires > 0
+            await client.release()
+            assert client.lease_id is None
+
+
 RUST_ENUMS = {
     "LeaseMode": ("SCREAMING_SNAKE_CASE", ["FactoryMode", "TrainingMode"]),
     "LeaseRole": ("snake_case", ["Trainer", "Inference", "Sandbox"]),
@@ -378,7 +607,14 @@ class TestMemoryLeaseClient:
         with pytest.raises(LeaseStaleTokenError):
             await client.acquire(params)
 
-    async def test_no_transport_raises_clear_error(self):
+    async def test_default_transport_is_supervisor_uds(self):
+        from fusion_core.contracts.v1.lease_client import SupervisorUdsTransport
+
+        client = MemoryLeaseClient()
+        assert isinstance(client._transport, SupervisorUdsTransport)
+
+    async def test_default_transport_unreachable_socket_raises_clearly(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUSION_SV_SOCKET", str(tmp_path / "missing.sock"))
         client = MemoryLeaseClient()
         params = LeaseAcquireParams(
             holder_id="t1",
@@ -388,8 +624,19 @@ class TestMemoryLeaseClient:
             ttl_ms=60000,
             priority=10,
         )
-        with pytest.raises(LeaseClientError, match="not shipped"):
+        with pytest.raises(LeaseClientError, match="cannot reach fusion-supervisor"):
             await client.acquire(params)
+
+    async def test_socket_path_resolution_env_overrides_default(self, monkeypatch):
+        from fusion_core.contracts.v1.lease_client import DEFAULT_SV_SOCKET, SupervisorUdsTransport
+
+        t = SupervisorUdsTransport()
+        assert t._resolve_socket_path() == DEFAULT_SV_SOCKET
+        monkeypatch.setenv("FUSION_SV_SOCKET", "/tmp/custom.sock")
+        assert t._resolve_socket_path() == "/tmp/custom.sock"
+        assert SupervisorUdsTransport(socket_path="/tmp/explicit.sock")._resolve_socket_path() == "/tmp/explicit.sock"
+        monkeypatch.setenv("FUSION_SV_SOCKET", "   ")
+        assert t._resolve_socket_path() == DEFAULT_SV_SOCKET
 
     async def test_renew_success_resets_missed_counter(self):
         async def transport(method, params):
