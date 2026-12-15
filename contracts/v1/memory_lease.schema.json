@@ -5,7 +5,8 @@
   "$defs": {
     "LeaseMode": {
       "type": "string",
-      "enum": ["FACTORY_MODE", "TRAINING_MODE"]
+      "description": "FACTORY_MODE: inference/sandbox share the factory budget. TRAINING_MODE: trainer only. BENCH_EXCLUSIVE: benchmark holds inference/sandbox exclusively - a switch from FACTORY_MODE revokes all memory-holding factory leases (QUEUED_DRAINING, caller retries), no new FACTORY_MODE leases are granted while active, TRAINING_MODE blocks it. Mode returns to FACTORY_MODE once no bench lease holds memory.",
+      "enum": ["FACTORY_MODE", "TRAINING_MODE", "BENCH_EXCLUSIVE"]
     },
     "LeaseRole": {
       "type": "string",

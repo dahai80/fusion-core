@@ -161,6 +161,17 @@ class TestMemoryLeaseRoundTrip:
         )
         _validate_against("memory_lease", {"LeaseAcquireParams": params.model_dump(mode="json")})
 
+    def test_bench_exclusive_mode_accepted(self):
+        params = LeaseAcquireParams(
+            holder_id="bench-1",
+            role="inference",
+            requested_mode="BENCH_EXCLUSIVE",
+            memory_budget_mb=8192,
+            ttl_ms=60000,
+            priority=90,
+        )
+        _validate_against("memory_lease", {"LeaseAcquireParams": params.model_dump(mode="json")})
+
     def test_acquire_params_budget_floor(self):
         with pytest.raises(pydantic.ValidationError):
             LeaseAcquireParams(
@@ -453,7 +464,7 @@ class TestSupervisorIntegration:
 
 
 RUST_ENUMS = {
-    "LeaseMode": ("SCREAMING_SNAKE_CASE", ["FactoryMode", "TrainingMode"]),
+    "LeaseMode": ("SCREAMING_SNAKE_CASE", ["FactoryMode", "TrainingMode", "BenchExclusive"]),
     "LeaseRole": ("snake_case", ["Trainer", "Inference", "Sandbox"]),
     "LeaseAcquireStatus": ("SCREAMING_SNAKE_CASE", ["Granted", "QueuedDraining", "Denied"]),
     "LeaseRevokeReason": (

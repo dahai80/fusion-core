@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub enum LeaseMode {
     FactoryMode,
     TrainingMode,
+    BenchExclusive,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
