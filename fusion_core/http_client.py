@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import random
 from collections import OrderedDict
@@ -214,6 +215,8 @@ async def with_retry(
     disable: bool = False,
     verify_gateway: bool = False,
     gateway_url: str | None = None,
+    parse_retryable: tuple[type[Exception], ...] | None = None,
+    response_validator: Callable[[httpx.Response], Awaitable[None] | None] | None = None,
 ) -> httpx.Response:
     if disable:
         if verify_gateway:
@@ -278,6 +281,45 @@ async def with_retry(
                     raise RetryExhaustedError(
                         f"with_retry exhausted: HTTP {resp.status_code}", request=resp.request, response=resp
                     )
+                if parse_retryable and response_validator is not None:
+                    try:
+                        maybe_awaitable = response_validator(resp)
+                        if inspect.isawaitable(maybe_awaitable):
+                            await maybe_awaitable
+                    except parse_retryable as exc:
+                        last_exc = exc
+                        if attempt < retries:
+                            _retries_used += 1
+                            delay = _jittered(backoff) if jitter else backoff
+                            if total_deadline is not None:
+                                elapsed = loop.time() - started
+                                if elapsed + delay >= total_deadline:
+                                    logger.warning(
+                                        "with_retry total_deadline=%.2fs would exceed on sleep, aborting",
+                                        total_deadline,
+                                    )
+                                    raise RetryTimeoutError(
+                                        f"with_retry total_deadline {total_deadline}s exceeded during backoff"
+                                    ) from exc
+                            logger.warning(
+                                "with_retry parse transient on HTTP %s (%s: %s), retry %d/%d in %.2fs",
+                                resp.status_code,
+                                type(exc).__name__,
+                                exc,
+                                attempt + 1,
+                                retries,
+                                delay,
+                            )
+                            await asyncio.sleep(delay)
+                            backoff = min(backoff * 2, max_backoff)
+                            continue
+                        logger.error(
+                            "with_retry exhausted after %d attempts: parse transient %s: %s",
+                            retries + 1,
+                            type(exc).__name__,
+                            exc,
+                        )
+                        raise
                 latency = loop.time() - started
                 _bump_metrics(
                     _metrics_label(resp, None),
@@ -333,6 +375,17 @@ async def with_retry(
             retries=_retries_used,
             error=type(exc).__name__,
         )
+        raise
+    except Exception as exc:
+        if parse_retryable and isinstance(exc, parse_retryable):
+            latency = loop.time() - started
+            _bump_metrics(
+                _metrics_label(_last_resp, exc),
+                latency_s=latency,
+                status=_last_resp.status_code if _last_resp else 0,
+                retries=_retries_used,
+                error=f"parse_transient:{type(exc).__name__}",
+            )
         raise
 
 

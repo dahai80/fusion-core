@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "Fusion-Core API 参考", en: "Fusion-Core API Reference"}
 audience: engineer
 status: draft
-version: 0.18.1
+version: 0.18.2
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -47,7 +47,7 @@ source_of_truth:
 ## http_client
 
 - `get_async_client(base_url, timeout=120.0)` — per-event-loop pooled client, LRU cap 8, timeout is part of the pool key (#16).
-- `with_retry(...)` — full jitter; `disable=`, `verify_gateway=`, `total_deadline=`; exhausted raises `RetryExhaustedError` (status) / `RetryTimeoutError`.
+- `with_retry(...)` — full jitter; `disable=`, `verify_gateway=`, `total_deadline=`; exhausted raises `RetryExhaustedError` (status) / `RetryTimeoutError`. `parse_retryable=(json.JSONDecodeError,)` + `response_validator=callable` opt in to parse-level transients (issue #72): a 2xx response whose body the validator rejects (e.g. `r.json()` on a 200-empty-body) is treated as transient and retried; the validator's exception is re-raised on exhaustion.
 - `gateway_circuit_breaker_ok(...)` — probes gateway `/readyz`.
 - `set_metrics_callback(cb)` / `get_metrics_snapshot()` / `reset_metrics()`.
 - Retry constants: `RETRY_STATUS`, `RETRY_EXCEPTIONS` (single source of truth).
