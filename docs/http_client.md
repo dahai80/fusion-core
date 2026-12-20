@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "http_client 模块", en: "http_client module"}
 audience: engineer
 status: draft
-version: 0.18.1
+version: 0.18.2
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -102,6 +102,8 @@ async def with_retry(
     disable: bool = False,
     verify_gateway: bool = False,
     gateway_url: str | None = None,
+    parse_retryable: tuple[type[Exception], ...] | None = None,
+    response_validator: Callable[[httpx.Response], Awaitable[None] | None] | None = None,
 ) -> httpx.Response
 ```
 
@@ -114,17 +116,34 @@ Calls `fn()` with exponential backoff + full jitter.
 - `disable=True` (A4) — calls `fn()` once, no retry. Use when fusion-gateway's circuit breaker owns retry (avoid double-retry). The disable path is **observable** (E4):
   - `verify_gateway=False` (default) — logs an info line that the caller assumes upstream handles resilience (zero core resilience), then calls `fn()` once.
   - `verify_gateway=True` — calls `gateway_circuit_breaker_ok(gateway_url)` first. If the breaker is verified ready, logs "handing retry off" and calls `fn()` once. If the breaker is open/unreachable, logs a warning and **falls back to core retry** (`disable` flipped to `False`) so there is no capability vacuum (H3/E4). `gateway_url` overrides the default gateway URL for the probe.
+- `parse_retryable` + `response_validator` (issue #72) — opt-in parse-level transients. After a non-retriable-status response, `response_validator(resp)` is called (sync or async); if it raises an exception in `parse_retryable`, the attempt is treated as transient and retried with the same backoff policy. On exhaustion the validator's exception is re-raised (not wrapped in `RetryExhaustedError` — there is no HTTP status problem). Validator exceptions outside `parse_retryable` propagate unretried. Default `None` preserves transport-only behavior. Use case: a proxied backend that drops the connection mid-request can answer HTTP 200 with an empty body; callers that then `resp.json()` would otherwise crash with `json.JSONDecodeError` on the first attempt.
 
 Outcomes:
-- Success (non-retriable status) → returns `Response`, bumps metrics.
+- Success (non-retriable status, validator passes) → returns `Response`, bumps metrics.
 - Retriable status, retries used up → `RetryExhaustedError` (HTTPStatusError subclass), bumps `error="retry_exhausted"`.
 - `RETRY_EXCEPTIONS`, retries used up → re-raises last exception, bumps `error=type(exc).__name__`.
+- Validator raised `parse_retryable`, retries used up → re-raises the validator exception, bumps `error="parse_transient:<ExcName>"`.
 - `total_deadline` exceeded → `RetryTimeoutError`.
 
 ```python
 from fusion_core import with_retry
 
 resp = await with_retry(lambda: client.post("/chat/completions", json=payload), retries=2, total_deadline=30.0)
+```
+
+Parse-level transient example (issue #72):
+
+```python
+import json
+from fusion_core import with_retry
+
+resp = await with_retry(
+    lambda: client.post("/chat/completions", json=payload),
+    retries=2,
+    parse_retryable=(json.JSONDecodeError,),
+    response_validator=lambda r: r.json(),
+)
+data = resp.json()
 ```
 
 ## close_all / close_all_sync

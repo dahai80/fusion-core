@@ -230,6 +230,126 @@ class TestWithRetry:
             assert 0.0 <= v <= 5.0
 
 
+class TestParseRetryable:
+    async def test_default_no_validator_returns_200_empty(self):
+        calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            return httpx.Response(200, content=b"")
+
+        resp = await with_retry(fn, retries=2, initial_backoff=0)
+        assert resp.status_code == 200
+        assert calls["n"] == 1, "without parse_retryable, 200-empty returns as-is (backward compat)"
+
+    async def test_200_empty_retried_when_validator_raises(self):
+        import json
+
+        calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            if calls["n"] < 2:
+                return httpx.Response(200, content=b"")
+            return httpx.Response(200, json={"ok": True})
+
+        def validator(r: httpx.Response) -> None:
+            r.json()
+
+        resp = await with_retry(
+            fn,
+            retries=2,
+            initial_backoff=0,
+            parse_retryable=(json.JSONDecodeError,),
+            response_validator=validator,
+        )
+        assert resp.status_code == 200
+        assert calls["n"] == 2
+
+    async def test_async_validator_supported(self):
+        import json
+
+        calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            if calls["n"] < 2:
+                return httpx.Response(200, content=b"not json")
+            return httpx.Response(200, json={"ok": True})
+
+        async def validator(r: httpx.Response) -> None:
+            r.json()
+
+        resp = await with_retry(
+            fn,
+            retries=2,
+            initial_backoff=0,
+            parse_retryable=(json.JSONDecodeError,),
+            response_validator=validator,
+        )
+        assert resp.status_code == 200
+        assert calls["n"] == 2
+
+    async def test_parse_transient_exhausted_raises_original(self):
+        import json
+
+        calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            return httpx.Response(200, content=b"")
+
+        def validator(r: httpx.Response) -> None:
+            r.json()
+
+        with pytest.raises(json.JSONDecodeError):
+            await with_retry(
+                fn,
+                retries=1,
+                initial_backoff=0,
+                parse_retryable=(json.JSONDecodeError,),
+                response_validator=validator,
+            )
+        assert calls["n"] == 2
+
+    async def test_validator_other_exception_propagates_unretried(self):
+        import json
+
+        calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            return httpx.Response(200, content=b"")
+
+        def validator(r: httpx.Response) -> None:
+            raise ValueError("not in parse_retryable")
+
+        with pytest.raises(ValueError):
+            await with_retry(
+                fn,
+                retries=2,
+                initial_backoff=0,
+                parse_retryable=(json.JSONDecodeError,),
+                response_validator=validator,
+            )
+        assert calls["n"] == 1
+
+    async def test_validator_skipped_when_no_parse_retryable(self):
+        calls = {"n": 0}
+        validator_calls = {"n": 0}
+
+        async def fn():
+            calls["n"] += 1
+            return httpx.Response(200, content=b"")
+
+        def validator(r: httpx.Response) -> None:
+            validator_calls["n"] += 1
+
+        await with_retry(fn, retries=2, initial_backoff=0, response_validator=validator)
+        assert calls["n"] == 1
+        assert validator_calls["n"] == 0, "validator only invoked when parse_retryable is set"
+
+
 class TestGatewayCircuitBreakerProbe:
     # H3/E4: gateway_circuit_breaker_ok probes gateway /readyz to confirm the
     # circuit breaker exists and is not open before with_retry hands retry off.

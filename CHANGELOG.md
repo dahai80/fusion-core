@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.18.1
+version: 0.18.2
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.18.2] - 2026-12-16
+
+### Added
+- `http_client.with_retry`: opt-in parse-level transients via `parse_retryable=(json.JSONDecodeError,)` + `response_validator=callable` (issue #72). A 2xx response whose body the validator rejects (e.g. 200-empty-body when a proxied backend drops mid-request) is retried with the standard backoff; exhaustion re-raises the validator exception, not `RetryExhaustedError`. Default `None` keeps transport-only behavior — fully backward compatible. Metrics emit `error="parse_transient:<ExcName>"`.
 
 ## [0.18.1] - 2026-12-16
 
