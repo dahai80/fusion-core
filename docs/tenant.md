@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "tenant 模块", en: "tenant module"}
 audience: engineer
 status: draft
-version: 0.18.2
+version: 0.18.3
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:

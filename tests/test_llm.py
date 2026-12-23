@@ -275,6 +275,52 @@ class TestContextManager:
         assert client._client is None
 
 
+class TestAnonymousKey:
+    # Issue #74: an empty resolved key is legitimate development mode. A
+    # literal "Bearer " header value raises httpx.LocalProtocolError before
+    # the request leaves the process, so the Authorization header must be
+    # omitted entirely; unauthenticated upstream still answers with 401.
+
+    def test_empty_key_omits_authorization_header(self):
+        client = _make_client(_chat_handler, api_key="")
+        assert client._auth_headers == {}
+        assert "Authorization" not in client.client.headers
+        assert "Authorization" not in client.probe_client.headers
+
+    def test_nonempty_key_keeps_bearer_header(self):
+        client = _make_client(_chat_handler, api_key="k")
+        assert client._auth_headers == {"Authorization": "Bearer k"}
+        assert client.client.headers["Authorization"] == "Bearer k"
+
+    async def test_empty_key_chat_reaches_transport(self):
+        seen = {"auth": None}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["auth"] = request.headers.get("Authorization")
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "ok", "tool_calls": []}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                },
+            )
+
+        client = _make_client(handler, api_key="")
+        resp = await client.chat(model="m", messages=[{"role": "user", "content": "hi"}])
+        assert resp.content == "ok"
+        assert seen["auth"] is None, "no Authorization header may reach transport with empty key"
+        await client.close()
+
+    async def test_empty_key_get_server_stats_no_local_protocol_error(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"total_requests": 7})
+
+        client = _make_client(handler, api_key="")
+        stats = await client.get_server_stats()
+        assert stats.total_requests == 7
+        await client.close()
+
+
 class TestRetryPaths:
     async def test_chat_connect_error_exhausted_raises(self):
         def handler(request):
