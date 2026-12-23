@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.18.2
+version: 0.18.3
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.18.3] - 2026-12-23
+
+### Fixed
+- `mlx_client`: an empty resolved API key (legitimate anonymous development mode via `client_key()`) no longer constructs a literal `Authorization: Bearer ` header, which raised `httpx.LocalProtocolError: Illegal header value b'Bearer '` before the request left the process (issue #74). `FusionMLXClient.client`, `probe_client`, and the `/stats` client now omit the `Authorization` header entirely when the key is empty; unauthenticated upstreams still answer with their normal 401. Key resolution unchanged, no fallback env vars added.
 
 ## [0.18.2] - 2026-12-16
 

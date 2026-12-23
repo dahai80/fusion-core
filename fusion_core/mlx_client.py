@@ -136,6 +136,11 @@ class FusionMLXClient:
                 "api_key missing: MLX calls unauthenticated, upstream may 401 "
                 "(set env FUSION_MLX_API_KEY or settings.json auth.api_key)"
             )
+        # Issue #74: with a legitimately empty development-mode key, a literal
+        # "Bearer " header value raises httpx.LocalProtocolError before the
+        # request leaves the process. Omit the Authorization header entirely;
+        # unauthenticated upstream still answers with its normal 401.
+        self._auth_headers: dict[str, str] = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         self.timeout = timeout
         self.max_retries = max_retries
         self.retry_delay = retry_delay
@@ -152,7 +157,7 @@ class FusionMLXClient:
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=self.timeout,
-                headers={"Authorization": f"Bearer {self.api_key}"},
+                headers=self._auth_headers,
                 transport=self.transport,
             )
         return self._client
@@ -163,7 +168,7 @@ class FusionMLXClient:
             self._probe_client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=2.0,
-                headers={"Authorization": f"Bearer {self.api_key}"},
+                headers=self._auth_headers,
                 transport=self.transport,
             )
         return self._probe_client
@@ -487,7 +492,7 @@ class FusionMLXClient:
         stats_client = httpx.AsyncClient(
             base_url=root_url,
             timeout=5.0,
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers=self._auth_headers,
             transport=self.transport,
         )
         try:
