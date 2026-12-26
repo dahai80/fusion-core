@@ -7,6 +7,7 @@ import logging
 import random
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -132,6 +133,21 @@ def _evict_lru() -> None:
         return
 
 
+def trust_env_for(base_url: str) -> bool:
+    # Issue #76: on macOS with a system-level HTTP proxy (scutil --proxy, e.g.
+    # Clash), httpx honors system proxies via urllib.request.getproxies() even
+    # with no proxy env vars — loopback calls to fusion-mlx/fusion-gateway then
+    # die in the proxy with 502/ReadTimeout while curl (which ignores system
+    # proxies) succeeds. Fusion-core clients must never send loopback traffic
+    # through a proxy: loopback base URLs get trust_env=False. Non-loopback
+    # URLs keep default env behavior (external callers may rely on proxies).
+    try:
+        host = (urlsplit(base_url).hostname or "").lower()
+    except ValueError:
+        return True
+    return not (host in ("127.0.0.1", "localhost", "::1") or host.endswith(".localhost"))
+
+
 def get_async_client(
     base_url: str,
     *,
@@ -151,10 +167,11 @@ def get_async_client(
         base_url=base,
         timeout=timeout,
         headers=headers or {},
+        trust_env=trust_env_for(base),
     )
     _client_pool[key] = client
     _client_loops[key] = asyncio.get_running_loop()
-    logger.info("http client pooled for base_url=%s loop=%s", base, _loop_id())
+    logger.info("http client pooled for base_url=%s loop=%s trust_env=%s", base, _loop_id(), client.trust_env)
     return client
 
 
@@ -173,7 +190,7 @@ async def gateway_circuit_breaker_ok(
 
     base = (gateway_url or default_gateway_base_url()).rstrip("/")
     try:
-        async with httpx.AsyncClient(base_url=base, timeout=timeout) as c:
+        async with httpx.AsyncClient(base_url=base, timeout=timeout, trust_env=trust_env_for(base)) as c:
             resp = await c.get("/readyz")
             if resp.status_code != 200:
                 logger.warning(

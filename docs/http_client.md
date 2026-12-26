@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "http_client 模块", en: "http_client module"}
 audience: engineer
 status: draft
-version: 0.18.3
+version: 0.18.4
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -57,6 +57,8 @@ def get_async_client(
 ```
 
 Returns a pooled `AsyncClient` for `base_url` on the **current event loop**. Pool key = `f"{loop_id}:{base_url}:{timeout}"` (#16: timeout is part of the key, so callers asking for different timeouts get distinct pooled clients — without it, the first caller's timeout wins and a later caller needing more time is starved by the pinned short timeout). LRU via `OrderedDict`, cap 8 per loop. On full pool, evicts the **same-loop** LRU key only (R2: never schedules `aclose` on another loop's client → no `RuntimeError: attached to a different loop`). The evicted client's `aclose()` is scheduled via `loop.create_task()` and the resulting task held in a module-level `_pending_closes` set with a done-callback that removes it — preventing the GC from destroying the task mid-flight and leaking fds (the original fire-and-forget `create_task` lost its only reference). `_pending_closes` is drained by `close_all`/`close_all_sync`. Calling from a loop with no same-loop candidates logs a warning and skips eviction (cross-loop evict avoided). In practice call sites use a small set of timeouts (30s, 60s), so the per-timeout pool entries stay few; the LRU cap still bounds the total.
+
+**Loopback proxy bypass (issue #76)**: the pooled client is built with `trust_env=trust_env_for(base_url)` — loopback hosts (`127.0.0.1`, `localhost`, `::1`, `*.localhost`) get `trust_env=False` so macOS system proxies (`scutil --proxy`, e.g. Clash) never intercept fusion-core's localhost traffic (httpx honors system proxies via `urllib.request.getproxies()` even with no proxy env vars, which killed all `127.0.0.1:11434` inference traffic with 502/ReadTimeout on proxied dev machines while curl succeeded). Non-loopback URLs keep default env behavior — external callers relying on proxies are unaffected. `gateway_circuit_breaker_ok` and `FusionMLXClient` apply the same helper.
 
 ```python
 from fusion_core import get_async_client

@@ -350,6 +350,46 @@ class TestParseRetryable:
         assert validator_calls["n"] == 0, "validator only invoked when parse_retryable is set"
 
 
+class TestTrustEnvFor:
+    # Issue #76: loopback base URLs must get trust_env=False so macOS system
+    # proxies (scutil --proxy, e.g. Clash) never intercept fusion-core's
+    # localhost traffic; non-loopback URLs keep default env behavior.
+
+    def test_loopback_hosts_disabled(self):
+        for url in (
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:11432",
+            "http://LOCALHOST:8080",
+            "http://[::1]:11434",
+            "http://api.localhost:9000",
+        ):
+            assert http_client.trust_env_for(url) is False, url
+
+    def test_non_loopback_keeps_default(self):
+        for url in (
+            "https://api.example.com",
+            "http://192.168.1.10:11434",
+            "http://10.0.0.5/v1",
+            "https://gateway.internal:11432",
+        ):
+            assert http_client.trust_env_for(url) is True, url
+
+    def test_unparseable_url_defaults_true(self):
+        assert http_client.trust_env_for("not a url") is True
+
+    async def test_pool_client_loopback_trust_env_false(self):
+        await close_all()
+        client = get_async_client("http://127.0.0.1:12345")
+        assert client.trust_env is False
+        await close_all()
+
+    async def test_pool_client_external_trust_env_true(self):
+        await close_all()
+        client = get_async_client("http://192.168.1.10:8080")
+        assert client.trust_env is True
+        await close_all()
+
+
 class TestGatewayCircuitBreakerProbe:
     # H3/E4: gateway_circuit_breaker_ok probes gateway /readyz to confirm the
     # circuit breaker exists and is not open before with_retry hands retry off.
