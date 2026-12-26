@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "contracts 模块", en: "contracts module"}
 audience: engineer
 status: draft
-version: 0.18.3
+version: 0.18.4
 updated: 2026-12-14
 owner: "@dahai"
 source_of_truth:

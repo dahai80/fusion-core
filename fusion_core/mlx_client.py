@@ -150,6 +150,12 @@ class FusionMLXClient:
         self._probe_client: httpx.AsyncClient | None = None
         self._last_health_at: float = 0.0
         self._last_health: bool | None = None
+        # Issue #76: loopback base URLs must bypass macOS system proxies —
+        # httpx honors them via urllib.request.getproxies() even without proxy
+        # env vars, killing all inference traffic on proxied dev machines.
+        from fusion_core.http_client import trust_env_for
+
+        self._trust_env = trust_env_for(self.base_url)
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -159,6 +165,7 @@ class FusionMLXClient:
                 timeout=self.timeout,
                 headers=self._auth_headers,
                 transport=self.transport,
+                trust_env=self._trust_env,
             )
         return self._client
 
@@ -170,6 +177,7 @@ class FusionMLXClient:
                 timeout=2.0,
                 headers=self._auth_headers,
                 transport=self.transport,
+                trust_env=self._trust_env,
             )
         return self._probe_client
 
@@ -494,6 +502,7 @@ class FusionMLXClient:
             timeout=5.0,
             headers=self._auth_headers,
             transport=self.transport,
+            trust_env=self._trust_env,
         )
         try:
             resp = await stats_client.get("/stats")

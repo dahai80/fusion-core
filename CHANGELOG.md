@@ -7,7 +7,7 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.18.3
+version: 0.18.4
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.18.4] - 2026-12-26
+
+### Fixed
+- `http_client` / `mlx_client`: loopback base URLs (`127.0.0.1`, `localhost`, `::1`, `*.localhost`) now build clients with `trust_env=False` (issue #76). On macOS with a system-level HTTP proxy (e.g. Clash), httpx honored system proxies via `urllib.request.getproxies()` even with no proxy env vars, routing `http://127.0.0.1:11434` inference traffic through the proxy and killing it with 502/ReadTimeout while curl succeeded. Applies to `get_async_client`, `gateway_circuit_breaker_ok`, and all three `FusionMLXClient` clients (`client` / `probe_client` / `/stats`). Non-loopback URLs keep default env behavior — external callers relying on proxies are unaffected. New helper `http_client.trust_env_for(base_url)` is the single decision point.
 
 ## [0.18.3] - 2026-12-23
 

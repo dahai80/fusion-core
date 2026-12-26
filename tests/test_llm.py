@@ -280,6 +280,14 @@ class TestAnonymousKey:
     # literal "Bearer " header value raises httpx.LocalProtocolError before
     # the request leaves the process, so the Authorization header must be
     # omitted entirely; unauthenticated upstream still answers with 401.
+    # resolve_api_key("") falls through to env + settings.json, so these
+    # tests isolate both sources (machine env may carry a real key).
+
+    @pytest.fixture(autouse=True)
+    def _isolate_key_sources(self, monkeypatch):
+        monkeypatch.delenv("FUSION_MLX_API_KEY", raising=False)
+        monkeypatch.setattr("fusion_core.config.load_settings", lambda path=None: {})
+        monkeypatch.setattr("fusion_core.config._SETTINGS_CACHE", {})
 
     def test_empty_key_omits_authorization_header(self):
         client = _make_client(_chat_handler, api_key="")
@@ -319,6 +327,22 @@ class TestAnonymousKey:
         stats = await client.get_server_stats()
         assert stats.total_requests == 7
         await client.close()
+
+
+class TestLoopbackProxyBypass:
+    # Issue #76: loopback base URLs must bypass macOS system proxies
+    # (trust_env=False); external base URLs keep default env behavior.
+
+    def test_loopback_base_url_disables_trust_env(self):
+        client = _make_client(_chat_handler, base_url="http://127.0.0.1:11434/v1")
+        assert client._trust_env is False
+        assert client.client.trust_env is False
+        assert client.probe_client.trust_env is False
+
+    def test_external_base_url_keeps_trust_env(self):
+        client = _make_client(_chat_handler, base_url="http://10.1.2.3:11434/v1")
+        assert client._trust_env is True
+        assert client.client.trust_env is True
 
 
 class TestRetryPaths:
