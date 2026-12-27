@@ -17,6 +17,9 @@ source_of_truth:
 
 # fusion-core
 
+
+Part of the **Fusion** ecosystem: local-first AI infrastructure for Apple Silicon. Fusion shared core library - unified FusionMLXClient for Python projects Explore the full stack on the [dahai80 GitHub profile](https://github.com/dahai80).
+<!-- readme-search-keywords -->
 > Shared technical foundation for the Fusion ecosystem. Pure-tech, zero business logic.
 >
 > [中文文档](README_CN.md)
