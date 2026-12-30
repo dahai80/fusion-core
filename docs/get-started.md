@@ -7,7 +7,7 @@ doc_type: get-started
 title: {zh: "Fusion-Core 快速上手", en: "Fusion-Core Get Started"}
 audience: engineer
 status: draft
-version: 0.18.4
+version: 0.19.0
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -35,7 +35,7 @@ pip install -e fusion-core          # core: httpx only
 pip install -e "fusion-core[fastapi]"   # + fastapi, uvicorn, pydantic
 ```
 
-## 2. 三行接入 LLM（要求 fusion-mlx 在 :11434 在线）
+## 2. 三行接入 LLM（v0.19.0 起默认走 fusion-gateway `http://127.0.0.1:11432/v1`，需网关在线）
 
 ```python
 import asyncio
@@ -51,15 +51,15 @@ async def main():
 asyncio.run(main())
 ```
 
-确认点：打印 `{'ok': True}`。没有 fusion-mlx 时连接会重试后抛 `RetryExhaustedError` —— 这是预期失败路径。
+确认点：打印 `{'ok': True}`。没有网关/引擎时连接会重试后抛 `RetryExhaustedError` —— 这是预期失败路径。直连 fusion-mlx（绕过网关）用 `export FUSION_MLX_URL=http://127.0.0.1:11434/v1`（会 warn 一次的逃生口，见 issue #80）。
 
-## 3. 指向网关（多节点形态）
+## 3. 指向其他网关（多节点形态）
 
 ```bash
-export FUSION_MLX_URL=http://127.0.0.1:11432   # fusion-gateway
+export FUSION_GATEWAY_BASE_URL=http://<gateway-host>:11432   # 默认网关即 127.0.0.1:11432
 ```
 
-确认点：重跑第 2 步脚本，客户端改走网关；熔断让渡见 `with_retry(verify_gateway=)`。
+确认点：重跑第 2 步脚本，客户端改走指定网关；熔断让渡见 `with_retry(verify_gateway=)`。
 
 ## 4. 起 FastAPI 服务骨架（需要 [fastapi] extra）
 

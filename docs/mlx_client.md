@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "mlx_client 模块", en: "mlx_client module"}
 audience: engineer
 status: draft
-version: 0.18.4
+version: 0.19.0
 updated: 2026-11-19
 owner: "@dahai"
 source_of_truth:
@@ -89,7 +89,7 @@ class FusionMLXClient:
     )
 ```
 
-- `base_url` — default `default_mlx_base_url()` (reads `FUSION_MLX_URL` at call time). Loopback hosts (issue #76) build all three clients with `trust_env=False` so macOS system proxies never intercept localhost inference traffic; non-loopback base URLs keep default env behavior.
+- `base_url` — default `default_mlx_base_url()`: since v0.19.0 `<gateway>/v1` (default `http://127.0.0.1:11432/v1`, issue #80 — the gateway is the single inference entry point). `FUSION_MLX_URL` set → explicit direct-connect escape hatch, returned verbatim with a warn-once log. `FUSION_GATEWAY_BASE_URL` overrides the gateway base. Loopback hosts (issue #76) build all three clients with `trust_env=False` so macOS system proxies never intercept localhost inference traffic; non-loopback base URLs keep default env behavior.
 - `api_key` — resolved via `resolve_api_key` if None. Missing/empty → warning log (calls unauthenticated, upstream may 401). Empty resolved key (anonymous development mode, issue #74) omits the `Authorization` header entirely in `client`/`probe_client`/`/stats` clients — a literal `Bearer ` value would raise `httpx.LocalProtocolError` before the request leaves the process.
 - `model` — recorded as `default_model`; `chat(model=None)` uses it.
 - `transport` — inject for tests (e.g. a custom `AsyncBaseTransport`).

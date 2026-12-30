@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "Fusion-Core API 参考", en: "Fusion-Core API Reference"}
 audience: engineer
 status: draft
-version: 0.18.4
+version: 0.19.0
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -22,7 +22,7 @@ source_of_truth:
 ## mlx_client
 
 - `FusionMLXClient` — unified MLX inference client. Methods: `chat(messages, model=None, tools=None, temperature=0.7, max_tokens=4096, stream=False, total_deadline=None, **kwargs)` (`stream=True` raises; use `stream_chat`), `chat_text`, `stream_chat` (raises `StreamError(delivered=, resume_offset=)` on all stream-failure paths), `embed`, `health()` (probe client with 1s throttle), `get_server_stats()`.
-- `create_async_client(*, backend="mlx", base_url=None, api_key=None, model=None, transport=None, timeout=120.0, max_retries=2, retry_delay=1.0)` — only `backend="mlx"` is supported.
+- `create_async_client(*, backend="mlx", base_url=None, api_key=None, model=None, transport=None, timeout=120.0, max_retries=2, retry_delay=1.0)` — only `backend="mlx"` is supported. `base_url=None` resolves to `<gateway>/v1` since v0.19.0 (issue #80; `FUSION_MLX_URL` = direct-connect escape hatch).
 - Types: `LLMResponse` (`.content`, `.tool_calls`, `.finish_reason`, `.usage`), `EmbeddingResponse`, `ServerStats`, `StreamError`.
 
 ## parse

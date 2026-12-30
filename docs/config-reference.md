@@ -7,7 +7,7 @@ doc_type: config-reference
 title: {zh: "Fusion-Core 配置参考", en: "Fusion-Core Config Reference"}
 audience: engineer
 status: draft
-version: 0.18.4
+version: 0.19.0
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -32,7 +32,8 @@ fusion-core 没有配置文件，只有环境变量 + 一个共享的 settings.j
 
 | Env var | Consumer | Effect |
 |---|---|---|
-| `FUSION_MLX_URL` | `default_mlx_base_url()` / `create_async_client(base_url=None)` | LLM endpoint; default `http://localhost:11434`. Point at `http://127.0.0.1:11432` to route through fusion-gateway |
+| `FUSION_MLX_URL` | `default_mlx_base_url()` / `create_async_client(base_url=None)` | 直连逃生口（v0.19.0, #80）：设置后按原样使用并 warn 一次；默认（未设置）走 `<gateway>/v1` |
+| `FUSION_GATEWAY_BASE_URL` | `gateway_base_url()` / `default_mlx_base_url()` | 网关基址；默认 `http://127.0.0.1:11432`，即默认 LLM endpoint 为 `http://127.0.0.1:11432/v1` |
 | `FUSION_CLIENT_KEY` | `client_key()` | First choice for the client-facing key |
 | `FUSION_MLX_API_KEY` | `client_key()` | Second choice |
 | `MLX_API_KEY` | `client_key()` | Legacy name — resolves but warns; do not use in new code |
