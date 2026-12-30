@@ -7,8 +7,8 @@ doc_type: changelog
 title: {zh: "Fusion-Core 变更日志", en: "Fusion-Core Changelog"}
 audience: engineer
 status: draft
-version: 0.18.4
-updated: 2026-11-19
+version: 0.19.0
+updated: 2026-12-30
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -17,6 +17,11 @@ source_of_truth:
 # Changelog
 
 All notable changes are documented here. Format follows Keep a Changelog; versioning is semver.
+
+## [0.19.0] - 2026-12-30
+
+### Changed
+- **BREAKING-ish (default behavior)**: `config.default_mlx_base_url()` now returns `gateway_base_url() + "/v1"` (default `http://127.0.0.1:11432/v1`) instead of `http://localhost:11434/v1` (issue #80). The gateway is the declared single inference entry point (routing, admission, auth, telemetry); the old default let consumers bypass it on localhost. Migration: consumers relying on the old default now traverse the gateway — start fusion-gateway, or set `FUSION_MLX_URL` to keep direct-connect. `FUSION_MLX_URL` set → returned verbatim as the explicit direct-connect escape hatch, with a warn-once log nudging toward `FUSION_GATEWAY_BASE_URL`. `FUSION_GATEWAY_BASE_URL` / legacy `FUSION_GATEWAY_URL` override the gateway base as before. Minor bump, not patch — default resolution changed.
 
 ## [0.18.4] - 2026-12-26
 

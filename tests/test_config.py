@@ -245,3 +245,40 @@ class TestLoadDotenv:
         p.write_text("=nokey\nNOEQUALS\nVALID_DOTENV_K=1\n")
         loaded = config.load_dotenv(p)
         assert loaded == {"VALID_DOTENV_K": "1"}
+
+
+class TestDefaultMlxBaseUrl:
+    # Issue #80: gateway (:11432) is the default inference entry; FUSION_MLX_URL
+    # is the explicit direct-connect escape hatch (warn-once).
+
+    def test_default_points_at_gateway(self, monkeypatch):
+        monkeypatch.delenv("FUSION_MLX_URL", raising=False)
+        monkeypatch.delenv("FUSION_GATEWAY_BASE_URL", raising=False)
+        monkeypatch.delenv("FUSION_GATEWAY_URL", raising=False)
+        assert config.default_mlx_base_url() == "http://127.0.0.1:11432/v1"
+
+    def test_gateway_env_propagates(self, monkeypatch):
+        monkeypatch.delenv("FUSION_MLX_URL", raising=False)
+        monkeypatch.setenv("FUSION_GATEWAY_BASE_URL", "http://gw:11432")
+        assert config.default_mlx_base_url() == "http://gw:11432/v1"
+
+    def test_fusion_mlx_url_override_honored(self, monkeypatch):
+        monkeypatch.setenv("FUSION_MLX_URL", "http://localhost:11434/v1")
+        assert config.default_mlx_base_url() == "http://localhost:11434/v1"
+
+    def test_fusion_mlx_url_warns_once(self, monkeypatch, caplog):
+        import logging
+
+        monkeypatch.setenv("FUSION_MLX_URL", "http://localhost:11434/v1")
+        config._MLX_URL_WARNED = False
+        with caplog.at_level(logging.WARNING):
+            config.default_mlx_base_url()
+            config.default_mlx_base_url()
+        warns = [r for r in caplog.records if "direct-connect" in r.message]
+        assert len(warns) == 1, "FUSION_MLX_URL override must warn exactly once"
+        config._MLX_URL_WARNED = False
+
+    def test_mlx_url_wins_over_gateway_env(self, monkeypatch):
+        monkeypatch.setenv("FUSION_MLX_URL", "http://direct:11434/v1")
+        monkeypatch.setenv("FUSION_GATEWAY_BASE_URL", "http://gw:11432")
+        assert config.default_mlx_base_url() == "http://direct:11434/v1"

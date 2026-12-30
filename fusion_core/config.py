@@ -12,13 +12,29 @@ DEFAULT_MLX_PORT = 11434
 DEFAULT_GATEWAY_PORT = 11432
 
 _SETTINGS_CACHE: dict[str, tuple[dict, float]] = {}
+_MLX_URL_WARNED = False
 
 _BOOL_TRUE = {"1", "true", "yes", "on", "y", "t"}
 _BOOL_FALSE = {"0", "false", "no", "off", "n", "f"}
 
 
 def default_mlx_base_url() -> str:
-    return os.environ.get("FUSION_MLX_URL", f"http://localhost:{DEFAULT_MLX_PORT}/v1")
+    # Issue #80: the gateway (:11432) is the declared single inference entry
+    # point (routing, admission, auth, telemetry). Defaulting to fusion-mlx
+    # :11434 let consumers bypass it on localhost. FUSION_MLX_URL stays
+    # honored as the explicit direct-connect escape hatch (warn-once).
+    global _MLX_URL_WARNED
+    url = os.environ.get("FUSION_MLX_URL", "")
+    if url:
+        if not _MLX_URL_WARNED:
+            logger.warning(
+                "FUSION_MLX_URL=%s overrides the gateway-default MLX base URL (direct-connect mode); "
+                "prefer FUSION_GATEWAY_BASE_URL and let fusion-gateway route inference (issue #80)",
+                url,
+            )
+            _MLX_URL_WARNED = True
+        return url
+    return f"{gateway_base_url()}/v1"
 
 
 def default_gateway_base_url() -> str:

@@ -21,14 +21,19 @@ def _engine_available() -> bool:
 
 @pytest.fixture(scope="module")
 def started_engine():
+    import os
     import subprocess
 
+    # Issue #80: default_mlx_base_url() now points at the gateway; integration
+    # tests exercise the real engine directly, so pin the direct-connect URL.
+    os.environ["FUSION_MLX_URL"] = "http://localhost:11434/v1"
     was_running = _engine_available()
     if not was_running:
         subprocess.run([START_SH, "start"], capture_output=True, text=True, timeout=120)
     try:
         yield
     finally:
+        os.environ.pop("FUSION_MLX_URL", None)
         if not was_running:
             subprocess.run([START_SH, "stop"], capture_output=True, text=True, timeout=30)
 

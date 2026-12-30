@@ -7,7 +7,7 @@ doc_type: api-reference
 title: {zh: "config 模块", en: "config module"}
 audience: engineer
 status: draft
-version: 0.18.4
+version: 0.19.0
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
@@ -38,7 +38,7 @@ Lazy settings load, api_key resolution, mtime-invalidated cache. No I/O at impor
 
 ## Constants
 
-- `DEFAULT_MLX_PORT = 11434` — aligned with fusion-mlx `start.sh`.
+- `DEFAULT_MLX_PORT = 11434` — fusion-mlx direct-connect port (used by `FUSION_MLX_URL` explicit setups and integration tests).
 - `_BOOL_TRUE = {"1","true","yes","on","y","t"}`, `_BOOL_FALSE = {"0","false","no","off","n","f"}` — `""` removed (dead branch; empty string returns `default` at entry).
 
 ## default_mlx_base_url
@@ -47,7 +47,13 @@ Lazy settings load, api_key resolution, mtime-invalidated cache. No I/O at impor
 def default_mlx_base_url() -> str
 ```
 
-Returns `os.environ.get("FUSION_MLX_URL", f"http://localhost:{DEFAULT_MLX_PORT}/v1")`. Read at **call** time, not import time. Point `FUSION_MLX_URL` at fusion-gateway (`http://<gateway-host>:11432/v1`) for multi-node.
+Since v0.19.0 (issue #80) returns `<gateway base>/v1` — `gateway_base_url() + "/v1"` (default `http://127.0.0.1:11432/v1`). The gateway is the declared single inference entry point (routing, admission, auth, telemetry); the previous default (`http://localhost:11434/v1`) let consumers bypass it on localhost.
+
+- `FUSION_MLX_URL` set → returned verbatim as the explicit **direct-connect escape hatch** (dev setups bypassing the gateway, or pointing at a remote gateway), with a warn-once log nudging toward `FUSION_GATEWAY_BASE_URL`.
+- `FUSION_GATEWAY_BASE_URL` (or legacy `FUSION_MLX_URL`-independent `FUSION_GATEWAY_URL`) overrides the gateway base.
+- Read at **call** time, not import time.
+
+Migration note: consumers that pinned `FUSION_MLX_URL=http://...:11434/v1` on purpose keep working (explicit override still honored). Consumers relying on the old *default* now traverse the gateway — start fusion-gateway or set `FUSION_MLX_URL` to keep direct-connect.
 
 ## get_env
 
